@@ -1,4 +1,4 @@
-self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['app.js']='0.9.16'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
+self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['app.js']='0.9.17'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
 /* Agenda : écrans et comportements. Étape 2 : personnes et fiche. Aucune donnée dans ce fichier, aucune bibliothèque, aucune adresse internet.
    Les données passent par db.js (AG). Présentation, textes et règles repris de la maquette. */
 (function () {
@@ -697,14 +697,14 @@ function demiChoiceHTML(it) {
   if (it.status === 'not_done') return '';
   var cur = it.r && it.r.demi, k = esc(it.key);
   if (cur) {
-    return '<div class="demibox"><p class="demihead">Demi-course · ' + esc(DEMI_CAUSES[cur.cause] || 'Autre') + (cur.note ? ' : ' + esc(cur.note) : '') + ' · tarif divisé par 2</p>' +
-      '<button class="btn line full" data-a="demirm" data-key="' + k + '">Retirer la demi-course</button></div>';
+    return '<div class="demiwrap">' + '<div class="demibox"><p class="demihead">Demi-course · ' + esc(DEMI_CAUSES[cur.cause] || 'Autre') + (cur.note ? ' : ' + esc(cur.note) : '') + ' · tarif divisé par 2</p>' +
+      '<button class="btn line full" data-a="demirm" data-key="' + k + '">Retirer la demi-course</button></div></div>';
   }
-  if (demiOpen !== it.key) return '<button class="btn line full" data-a="demiopen" data-key="' + k + '">Demi-course (la personne n’a pas pu être transportée)</button>';
-  return '<div class="demibox"><p class="demihead">Cause de la demi-course</p><div class="demicauses">' +
+  if (demiOpen !== it.key) return '<div class="demiwrap"><button class="btn line full" data-a="demiopen" data-key="' + k + '">Demi-course</button></div>';
+  return '<div class="demiwrap"><div class="demibox"><p class="demihead">Cause de la demi-course</p><div class="demicauses">' +
     Object.keys(DEMI_CAUSES).map(function (c) { return '<button class="btn line" data-a="democ" data-c="' + c + '" data-key="' + k + '">' + esc(DEMI_CAUSES[c]) + '</button>'; }).join('') +
     '</div><div class="demiother" id="demi-other-' + k + '" hidden><input class="input" id="demi-note-' + k + '" placeholder="Précise la cause" autocomplete="off"><button class="btn strong full" data-a="demiother" data-key="' + k + '">Enregistrer</button></div>' +
-    '<button class="btn line full" data-a="demicancel">Annuler</button></div>';
+    '<button class="btn line full" data-a="demicancel">Annuler</button></div></div>';
 }
 function setDemi(it, is, cause, note) {
   ensureRide(it, is).then(function (ride) {
@@ -1134,21 +1134,22 @@ function placeLegendHTML(info, used, offDays) {
 function renderCal() {
   var p = personById(ctx.calPid); if (!p) return;
   var y = ctx.calY, m = ctx.calM, first = new Date(y, m, 1), off = wd(first) - 1, L = ['L', 'M', 'M', 'J', 'V', 'S', 'D'], n = new Date(y, m + 1, 0).getDate(), T = todayISO();
-  var cnt = { t: 0, p: 0, a: 0, b: 0 }, cells = '', pinfo = AGR.placeInfo(p, rides), usedPl = {}, offDays = 0, retDays = 0;
+  var cnt = { t: 0, p: 0, a: 0, b: 0 }, cells = '', pinfo = AGR.placeInfo(p, rides), usedPl = {}, offDays = 0, retDays = 0, demiDays = 0;
   for (var i = 0; i < off; i++) cells += '<div class="blank"></div>';
   for (var d = 1; d <= n; d++) {
     var is = y + '-' + pad(m + 1) + '-' + pad(d), v = AGR.state(p, rides, is, T);
-    if (v === 't') cnt.t++; else if (v === 'p') cnt.p++; else if (v === 'a') cnt.a++; else if (v === 'n') cnt.b++;     /* « sans note » : seulement un jour PASSÉ prévu (ou avec une course) où rien n'a été noté ; jamais un jour sans course */
+    if (v === 't' || v === 'd') cnt.t++; else if (v === 'p') cnt.p++; else if (v === 'a') cnt.a++; else if (v === 'n') cnt.b++;     /* « sans note » : seulement un jour PASSÉ prévu (ou avec une course) où rien n'a été noté ; jamais un jour sans course */
     var ro = AGR.rideOf(rides, p.id, is), op = AGR.otherPlace(pinfo, ro), rt = !!(ro && ro.retour === false), pdot = '', plab = '';
     if (rt) { retDays++; plab += ' · retour non compté (prix et km divisés par 2)'; }
+    if (v === 'd') { demiDays++; plab += ' · demi-course'; }
     if (op) { usedPl[op.key] = op; offDays++; pdot = '<i class="pl c' + op.color + '" aria-hidden="true">' + op.letter + '</i>'; plab += ' · hors habituel : ' + (op.label || 'lieu inconnu') + ' (' + op.letter + ')'; }
-    cells += '<button class="cell ' + v + (rt ? ' rt' : '') + (is === T ? ' today' : '') + '" data-a="calday" data-iso="' + is + '" aria-label="' + esc(cap(fmtDay.format(parseISO(is)))) + ' : ' + (v === 't' ? 'transportée' : (v === 'p' ? 'pas transportée' : (v === 'a' ? 'à faire' : (v === 'n' ? 'pas noté' : 'pas de course')))) + esc(plab) + '"><span>' + d + '</span>' + (v === 't' ? I('check') : (v === 'p' ? I('x') : (v === 'a' ? I('ring') : ''))) + pdot + '</button>';
+    cells += '<button class="cell ' + v + (rt ? ' rt' : '') + (is === T ? ' today' : '') + '" data-a="calday" data-iso="' + is + '" aria-label="' + esc(cap(fmtDay.format(parseISO(is)))) + ' : ' + (v === 't' ? 'transportée' : (v === 'd' ? 'demi-course' : (v === 'p' ? 'pas transportée' : (v === 'a' ? 'à faire' : (v === 'n' ? 'pas noté' : 'pas de course'))))) + esc(plab) + '"><span>' + d + '</span>' + (v === 't' ? I('check') : (v === 'p' ? I('x') : (v === 'a' ? I('ring') : ''))) + pdot + '</button>';
   }
   var h = '<header class="top"><div class="backrow"><button class="back" data-a="back">' + I('left') + 'Retour</button>' + tools() + '</div><h1 style="margin-top:6px">Calendrier et courses</h1><div class="sub">' + esc(fullName(p)) + '</div>' +
     '<div class="monthnav"><button class="chev" data-a="month" data-d="-1" aria-label="Mois précédent">' + I('left') + '</button><div class="lbl">' + esc(cap(fmtMonth.format(first))) + '</div><button class="chev" data-a="month" data-d="1" aria-label="Mois suivant">' + I('right') + '</button></div></header>' +
     '<div class="content">' + calSummaryHTML(p, y, m) + '<div class="card" style="padding:4px"><div class="calgrid">' + L.map(function (l) { return '<div class="dow">' + l + '</div>'; }).join('') + cells + '</div></div>' +
     '<p class="summary" id="cal-summary">' + cnt.t + ' transportée, ' + cnt.p + ' pas transportée, ' + (cnt.a ? cnt.a + ' à faire, ' : '') + plural(cnt.b, 'jour', 'jours') + ' sans note</p>' +
-    '<div class="legend"><span><i class="sw t">' + I('check') + '</i>Transportée</span><span><i class="sw p">' + I('x') + '</i>Pas transportée</span><span><i class="sw a">' + I('ring') + '</i>À faire</span><span><i class="sw n"></i>Pas noté</span>' + (retDays ? '<span><i class="sw r"></i>Retour non compté</span>' : '') + '</div>' +
+    '<div class="legend"><span><i class="sw t">' + I('check') + '</i>Transportée</span><span><i class="sw p">' + I('x') + '</i>Pas transportée</span><span><i class="sw a">' + I('ring') + '</i>À faire</span><span><i class="sw n"></i>Pas noté</span>' + (demiDays ? '<span><i class="sw d"></i>Demi-course</span>' : '') + (retDays ? '<span><i class="sw r"></i>Retour non compté</span>' : '') + '</div>' +
     placeLegendHTML(pinfo, usedPl, offDays) + '</div>';
   mount('s-calendrier', h);
 }

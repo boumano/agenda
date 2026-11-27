@@ -1,4 +1,4 @@
-:root{--ag-version:"0.9.16"} /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
+:root{--ag-version:"0.9.17"} /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
 /* Agenda : styles repris de la maquette (palette, bandeau, barre du bas, écran neutre, boutons, fiche, calendrier).
    Aucune donnée, aucun nom. Toutes les couleurs sont définies une seule fois, ci-dessous. */
 /* ============================================================
@@ -433,3 +433,6 @@ button.jjrow{width:100%;border-left:0;border-right:0;border-top:0;background:non
 .demicauses{display:flex;flex-wrap:wrap;gap:6px}
 .demicauses .btn{flex:1 1 45%}
 .demiother{display:grid;gap:8px}
+.demiwrap{grid-column:1 / -1}
+.calgrid .cell.d{border:2px solid var(--accent);background:linear-gradient(to bottom right,transparent calc(50% - 1.5px),var(--accent) calc(50% - 1.5px),var(--accent) calc(50% + 1.5px),transparent calc(50% + 1.5px)),var(--block)}
+.legend .sw.d{border:2px solid var(--accent);background:linear-gradient(to bottom right,transparent calc(50% - 1px),var(--accent) calc(50% - 1px),var(--accent) calc(50% + 1px),transparent calc(50% + 1px)),var(--block)}
