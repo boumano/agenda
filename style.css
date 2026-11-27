@@ -1,4 +1,4 @@
-:root{--ag-version:"0.9.15"} /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
+:root{--ag-version:"0.9.16"} /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
 /* Agenda : styles repris de la maquette (palette, bandeau, barre du bas, écran neutre, boutons, fiche, calendrier).
    Aucune donnée, aucun nom. Toutes les couleurs sont définies une seule fois, ci-dessous. */
 /* ============================================================
@@ -428,3 +428,8 @@ button.jjrow{width:100%;border-left:0;border-right:0;border-top:0;background:non
 .keepbox { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .jcall{display:inline-flex;align-items:center;gap:6px;min-height:36px;color:var(--accent);font-weight:600;font-size:13px}
 .jcall .i{width:14px;height:14px}
+.demibox{margin-top:10px;padding:10px;border:0.5px solid var(--border);border-radius:12px;display:grid;gap:8px}
+.demihead{margin:0;font-size:14px}
+.demicauses{display:flex;flex-wrap:wrap;gap:6px}
+.demicauses .btn{flex:1 1 45%}
+.demiother{display:grid;gap:8px}

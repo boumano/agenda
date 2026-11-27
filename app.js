@@ -1,4 +1,4 @@
-self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['app.js']='0.9.15'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
+self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['app.js']='0.9.16'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
 /* Agenda : écrans et comportements. Étape 2 : personnes et fiche. Aucune donnée dans ce fichier, aucune bibliothèque, aucune adresse internet.
    Les données passent par db.js (AG). Présentation, textes et règles repris de la maquette. */
 (function () {
@@ -649,7 +649,7 @@ function ensureRide(it, is) {
 function saveRide(r) { r.updated_at = nowIso(); return AG.putRide(r); }
 /* ----- Retour : la personne revient avec quelqu'un d'autre. Retour décoché = prix et km divisés par 2 (l'original est gardé pour remettre) ----- */
 function retourHTML(it, act) {
-  if (!it || it.status === 'not_done') return '';
+  if (!it || it.status === 'not_done' || (it.r && it.r.demi)) return '';
   var on = it.retour !== false;
   return '<button class="rtbox' + (on ? ' on' : '') + '" data-a="' + act + '" data-key="' + esc(it.key) + '" aria-pressed="' + on + '">' +
     '<span class="rtck" aria-hidden="true">' + (on ? I('check') : '') + '</span><span class="rtt">' + (on ? 'Retour compté' : 'Retour non compté') + (on ? '' : '<small>prix et km divisés par 2</small>') + '</span></button>';
@@ -675,6 +675,64 @@ function setRetour(it, is) {
         ride.retour = prev.retour; ride.price_cents = prev.price_cents; ride.km_m = prev.km_m; ride.aller_retour_orig = prev.aller_retour_orig;
         saveRide(ride).then(function () { if (dsh) renderSheet(); refreshUnder(); });
       });
+    });
+  }, function () { toast('Enregistrement impossible : réessaie'); });
+}
+/* ----- Demi-course : la personne n'a pas pu être transportée (ex. pas réveillée). Compté comme FAIT, au demi tarif, avec la cause.
+   Seul le prix est divisé par 2 ; le km reste celui saisi. demi_orig garde prix, km et état d'avant pour remettre. ----- */
+var DEMI_CAUSES = { pas_reveillee: 'Pas réveillée', annulee_veille: 'Annulée la veille', pas_la: 'Pas là à l’adresse', autre: 'Autre' };
+var demiOpen = null;   /* clé de la course dont on choisit la cause */
+function snapRide(r) { return { status: r.status, skip: r.skip, price_cents: r.price_cents, km_m: r.km_m, demi: r.demi, demi_orig: r.demi_orig }; }
+function restoreSnap(r, s) { r.status = s.status; r.skip = s.skip; r.price_cents = s.price_cents; r.km_m = s.km_m; r.demi = s.demi; r.demi_orig = s.demi_orig; }
+/* annule la demi-course : remet le prix, le km et l'état d'avant (sans rien effacer) */
+function undoDemi(r) {
+  if (!r.demi) return;
+  var o = r.demi_orig || {};
+  if (o.price_cents !== undefined) r.price_cents = o.price_cents;
+  if (o.km_m !== undefined) r.km_m = o.km_m;
+  if (o.status !== undefined) r.status = o.status;
+  r.demi = null; r.demi_orig = null;
+}
+function demiChoiceHTML(it) {
+  if (it.status === 'not_done') return '';
+  var cur = it.r && it.r.demi, k = esc(it.key);
+  if (cur) {
+    return '<div class="demibox"><p class="demihead">Demi-course · ' + esc(DEMI_CAUSES[cur.cause] || 'Autre') + (cur.note ? ' : ' + esc(cur.note) : '') + ' · tarif divisé par 2</p>' +
+      '<button class="btn line full" data-a="demirm" data-key="' + k + '">Retirer la demi-course</button></div>';
+  }
+  if (demiOpen !== it.key) return '<button class="btn line full" data-a="demiopen" data-key="' + k + '">Demi-course (la personne n’a pas pu être transportée)</button>';
+  return '<div class="demibox"><p class="demihead">Cause de la demi-course</p><div class="demicauses">' +
+    Object.keys(DEMI_CAUSES).map(function (c) { return '<button class="btn line" data-a="democ" data-c="' + c + '" data-key="' + k + '">' + esc(DEMI_CAUSES[c]) + '</button>'; }).join('') +
+    '</div><div class="demiother" id="demi-other-' + k + '" hidden><input class="input" id="demi-note-' + k + '" placeholder="Précise la cause" autocomplete="off"><button class="btn strong full" data-a="demiother" data-key="' + k + '">Enregistrer</button></div>' +
+    '<button class="btn line full" data-a="demicancel">Annuler</button></div>';
+}
+function setDemi(it, is, cause, note) {
+  ensureRide(it, is).then(function (ride) {
+    var prev = snapRide(ride), created = it.virt, oldKey = it.key;
+    if (!ride.demi) {
+      ride.demi_orig = { price_cents: ride.price_cents, km_m: ride.km_m, status: ride.status };
+      ride.price_cents = ride.price_cents == null ? null : Math.round(ride.price_cents / 2);
+      ride.status = 'done'; ride.skip = false;
+    }
+    ride.demi = { cause: cause, note: note || '' };
+    demiOpen = null;
+    if (created && openKey === oldKey) openKey = ride.id;
+    return saveRide(ride).then(function () {
+      refreshUnder();
+      toast('Demi-course : tarif divisé par 2.', function () {
+        if (created) ride.deleted_at = nowIso(); else restoreSnap(ride, prev);
+        saveRide(ride).then(refreshUnder);
+      });
+    });
+  }, function () { toast('Enregistrement impossible : réessaie'); });
+}
+function removeDemi(it, is) {
+  ensureRide(it, is).then(function (ride) {
+    var prev = snapRide(ride);
+    undoDemi(ride);
+    return saveRide(ride).then(function () {
+      refreshUnder();
+      toast('Demi-course retirée.', function () { restoreSnap(ride, prev); saveRide(ride).then(refreshUnder); });
     });
   }, function () { toast('Enregistrement impossible : réessaie'); });
 }
@@ -791,7 +849,7 @@ function openCardHTML(it) {
     '<div class="rdv' + (it.time ? '' : ' none') + '">' + rdvtxt + (it.changed ? '<span class="chg">changé</span>' : '') + '</div>' +
     meta +
     '<div class="states"><div class="pair">' + b.ok + b.ko + '</div><span class="lab">' + stateWord(v) + '</span></div>' +
-    block(it, 'pick') + block(it, 'dest') + moneyHTML(it, 'm-') +
+    block(it, 'pick') + block(it, 'dest') + moneyHTML(it, 'm-') + demiChoiceHTML(it) +
     '<div class="cardact"><button class="btn quiet full" data-a="dschg" data-key="' + esc(it.key) + '">Changer ce jour</button>' +
     (it.added && it.r ? '<button class="btn line full" data-a="dsdel" data-key="' + esc(it.key) + '">Supprimer cette course</button>' : '') + '</div>' +
     '<button class="foldbtn" data-a="afold" data-key="' + esc(it.key) + '" aria-expanded="true" aria-label="Refermer la carte">' + I('up') + '</button></article>';
@@ -894,12 +952,12 @@ function setStatus(key, v) {
   var is = iso(day), it = findItem(key, is); if (!it) return;
   var nv = it.status === v ? null : v, who = it.p.first_name || it.p.last_name;
   ensureRide(it, is).then(function (ride) {
-    var prev = { status: ride.status, skip: ride.skip }, created = it.virt;
-    ride.status = nv; ride.skip = false;
+    var prev = snapRide(ride), created = it.virt;
+    undoDemi(ride); ride.status = nv; ride.skip = false;
     return saveRide(ride).then(function () {
       renderAuj();
       toast(who + ' : ' + (nv === 'done' ? 'fait' : (nv === 'not_done' ? 'pas fait' : 'remis à faire')) + '.', function () {
-        if (created) ride.deleted_at = nowIso(); else { ride.status = prev.status; ride.skip = prev.skip; }   /* annuler une création = corbeille, jamais d'effacement */
+        if (created) ride.deleted_at = nowIso(); else restoreSnap(ride, prev);   /* annuler une création = corbeille, jamais d'effacement */
         saveRide(ride).then(refreshUnder);
       });
     });
@@ -1034,7 +1092,7 @@ function sheetAction(a) {
   if (a === 'dspas' && is >= todayISO()) {      /* « Pas de course » = le jour passe à « pas fait » (un seul état) */
     ensureRide(it, is).then(function (ride) {
       var prev = { status: ride.status, skip: ride.skip }, created = it.virt;
-      ride.status = 'not_done'; ride.skip = true;
+      undoDemi(ride); ride.status = 'not_done'; ride.skip = true;
       return saveRide(ride).then(function () {
         sheetClose(); refreshUnder();
         toast('Pas de course ce jour', function () { if (created) ride.deleted_at = nowIso(); else { ride.status = prev.status; ride.skip = prev.skip; } saveRide(ride).then(refreshUnder); });
@@ -1044,7 +1102,7 @@ function sheetAction(a) {
   }
   /* jour passé : corriger fait / pas fait (retoucher le choix actuel le vide) */
   var v = a === 'dsfait' ? 'done' : 'not_done';
-  ensureRide(it, is).then(function (ride) { ride.status = ride.status === v ? null : v; ride.skip = false; return saveRide(ride); }).then(function () { renderSheet(); refreshUnder(); }, function () { toast('Enregistrement impossible : réessaie'); });
+  ensureRide(it, is).then(function (ride) { undoDemi(ride); ride.status = ride.status === v ? null : v; ride.skip = false; return saveRide(ride); }).then(function () { renderSheet(); refreshUnder(); }, function () { toast('Enregistrement impossible : réessaie'); });
 }
 
 /* ========= Calendrier d'une personne ========= */
@@ -1241,6 +1299,10 @@ function retourNoteHTML(r) {
   var o = r && r.retour === false && r.aller_retour_orig && r.aller_retour_orig.price_cents != null ? r.aller_retour_orig.price_cents : null;
   return o == null ? '' : '<div class="t3">Retour non compté · ' + esc(fmtEuros(o)) + ' aller-retour</div>';
 }
+function demiNoteHTML(r) {
+  if (!r || !r.demi) return '';
+  return '<div class="t3">' + esc(DEMI_CAUSES[r.demi.cause] || 'Autre') + (r.demi.note ? ' : ' + esc(r.demi.note) : '') + ' (demi tarif)</div>';
+}
 function bilanSemHTML(rs, wk, y, m) {
   var wEnd = addDaysISO(wk, 6), pre = y + '-' + pad(m + 1) + '-', T = todayISO(), pmap = {};
   var mbw = monthBounds(y, m), M = AGR.addTotals(AGR.totals(people, rs.filter(function (r) { return r.date.indexOf(pre) === 0; })).total, AGR.jointTotals(jointsInRange(mbw[0], mbw[1])));
@@ -1271,7 +1333,7 @@ function bilanSemHTML(rs, wk, y, m) {
         var amt = it.price == null ? 'prix inconnu' : (bil.reveal ? fmtEuros(it.price) : '•••• €');
         return '<div class="wk-ride">' + (op ? '<i class="pl c' + op.color + '" aria-hidden="true">' + op.letter + '</i>' : '<span class="wk-nopl" aria-hidden="true"></span>') +
           '<div class="txt"><div class="t1">' + esc((it.time || 'heure inconnue') + ' · ' + (AGR.placeLabel(it.dest) || 'lieu inconnu')) + (op ? ' <span class="off">· hors habituel</span>' : '') + '</div>' +
-          '<div class="t2">' + nameHTML(it.p) + cashMarkHTML(it.r) + ' · ' + esc(amt) + '</div>' + retourNoteHTML(it.r) + '</div></div>';
+          '<div class="t2">' + nameHTML(it.p) + cashMarkHTML(it.r) + ' · ' + esc(amt) + '</div>' + retourNoteHTML(it.r) + demiNoteHTML(it.r) + '</div></div>';
       }).join('') : '') + jrows + (items.length || jday.length ? '' : '<p class="wk-none">Aucune course ce jour-là.</p>') + '</div>';
     }
   }
@@ -1988,6 +2050,18 @@ document.addEventListener('click', function (e) {
       if (dsh) setRetour(itemFor(personById(dsh.pid), dsh.iso), dsh.iso);
       else setRetour(findItem(b.dataset.key, iso(day)), iso(day));
       break;
+    case 'demiopen': demiOpen = b.dataset.key; renderAuj(); break;
+    case 'demicancel': demiOpen = null; renderAuj(); break;
+    case 'democ':
+      var dit = findItem(b.dataset.key, iso(day)); if (!dit) break;
+      if (b.dataset.c === 'autre') { var dow = document.getElementById('demi-other-' + b.dataset.key); if (dow) { dow.hidden = false; document.getElementById('demi-note-' + b.dataset.key).focus(); } break; }
+      setDemi(dit, iso(day), b.dataset.c, ''); break;
+    case 'demiother':
+      var oit = findItem(b.dataset.key, iso(day)); if (!oit) break;
+      var onote = document.getElementById('demi-note-' + b.dataset.key).value.trim();
+      if (!onote) { toast('Écris la cause, ou choisis une autre cause.'); break; }
+      setDemi(oit, iso(day), 'autre', onote); break;
+    case 'demirm': var rit = findItem(b.dataset.key, iso(day)); if (rit) removeDemi(rit, iso(day)); break;
     case 'copyitem': var ci = findItem(b.dataset.key, iso(day)); if (ci) copyText(addrPlain(b.dataset.kind === 'dest' ? ci.dest : AGR.effectivePick(ci.p, ci.date)), function (good) { flashCopied(b, good); }); break;
     case 'aadd': sheetOpen({ iso: iso(day), mode: 'pick', direct: true }); break;
     case 'jadd': sheetOpen({ iso: iso(day), mode: 'joint', stops: [], price: '' }); break;

@@ -1,4 +1,4 @@
-self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['rides.js']='0.9.15'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
+self.AG_STAMPS=self.AG_STAMPS||{};self.AG_STAMPS['rides.js']='0.9.16'; /* numéro écrit par verifications/sync_version.py : ne pas modifier à la main */
 /* Agenda : la logique des courses (sans écran, sans stockage). Aucune donnée dans ce fichier.
    Règles (plan, section 3) :
    - une « carte prévue » est CALCULÉE à partir des fiches (mode « Chaque semaine » avec « Du » / « Au », ou « Dates choisies ») ; elle n'est pas enregistrée ;
@@ -59,7 +59,7 @@ AGR.priceFor = function (rides, p, is, dest) {
     if (!bestRide || r.date > bestRide.date || (r.date === bestRide.date && (r.updated_at || '') > (bestRide.updated_at || ''))) { bestRide = r; }
   });
   if (bestRide) {
-    var src = bestRide.retour === false && bestRide.aller_retour_orig ? bestRide.aller_retour_orig : bestRide;
+    var src = bestRide.demi && bestRide.demi_orig ? bestRide.demi_orig : (bestRide.retour === false && bestRide.aller_retour_orig ? bestRide.aller_retour_orig : bestRide);
     best = { price_cents: src.price_cents == null ? null : src.price_cents, km_m: src.km_m == null ? null : src.km_m };
     return best;
   }
@@ -82,6 +82,7 @@ AGR.newRide = function (p, is, o) {
     added: !!o.added,        /* course exceptionnelle (jour non prévu) */
     skip: false,             /* « Pas de course » */
     retour: true,            /* false = le retour n'est pas fait (la personne revient avec quelqu'un d'autre) : prix et km divisés par 2 */
+    demi: null, demi_orig: null,   /* demi-course : {cause, note} ; demi_orig = prix, km et état avant la demi-course */
     created_at: t, updated_at: t, deleted_at: null
   };
 };
@@ -95,7 +96,7 @@ function byId(people) { var m = {}; people.forEach(function (p) { m[p.id] = p; }
 
 AGR.rideItem = function (p, r, is) {
   return { key: r.id, virt: false, date: is, p: p, r: r, pid: p.id, time: r.time || null, dest: { place: r.dest_place, street: r.dest_street, zip: r.dest_zip, city: r.dest_city },
-    price: r.price_cents, km: r.km_m, upr: r.usual_price_cents, ukm: r.usual_km_m, status: r.status, changed: !!r.changed, added: !!r.added, skip: !!r.skip, retour: r.retour !== false };
+    price: r.price_cents, km: r.km_m, upr: r.usual_price_cents, ukm: r.usual_km_m, status: r.status, changed: !!r.changed, added: !!r.added, skip: !!r.skip, retour: r.retour !== false, demi: r.demi || null };
 };
 AGR.virtItem = function (p, is, rides) {    /* carte prévue calculée : rien n'est enregistré */
   var up = p.usual_price_cents == null ? null : p.usual_price_cents, uk = p.usual_km_m == null ? null : p.usual_km_m;
